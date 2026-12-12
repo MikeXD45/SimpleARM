@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control Bracito 3 Servos (MG90S + 2x SG90)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--warn);
+    }
+    .conn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+    }
+    button {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+    .main-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .servo-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .servo-box:last-child { margin-bottom: 0; }
+    .servo-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+    .servo-name { font-weight: 700; font-size: 0.98rem; }
+    .servo-tag { font-size: 0.78rem; color: var(--accent); }
+    .angle-val { font-variant-numeric: tabular-nums; font-weight: 700; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .vis-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    svg { width: 100%; max-width: 380px; height: auto; }
+    .readout {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="panel">
+      <div class="header">
+        <h1>Control de Bracito (1x MG90S + 2x SG90)</h1>
+        <div class="badge">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Desconectado</span>
+        </div>
+      </div>
+
+      <div class="conn-grid">
+        <div>
+          <label for="wsUrl">URL WebSocket (wss://...)</label>
+          <input id="wsUrl" type="text" placeholder="wss://tu-servidor.onrender.com" />
+        </div>
+        <div>
+          <label for="roomInput">Sala / ID</label>
+          <input id="roomInput" type="text" value="brazo1" />
+        </div>
+        <div>
+          <label for="keyInput">Clave simple (opcional)</label>
+          <input id="keyInput" type="password" placeholder="••••••••" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="connectBtn" class="primary">Conectar</button>
+        <button id="disconnectBtn">Desconectar</button>
+        <button id="centerBtn">Centrar todo (90°)</button>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="panel">
+        <div class="servo-box">
+          <div class="servo-top">
+            <div>
+              <div class="servo-name">Servo 0 — Base (Giro)</div>
+              <div class="servo-tag">MG90S (metal, mayor torque)</div>
+            </div>
+            <div class="angle-val"><span id="val0">90</span>°</div>
+          </div>
+          <input id="s0" type="range" min="0" max="180" value="90" />
+        </div>
+
+        <div class="servo-box">
+          <div class="servo-top">
+            <div>
+              <div class="servo-name">Servo 1 — Brazo / Elevación</div>
+              <div class="servo-tag">SG90 (ligero)</div>
+            </div>
+            <div class="angle-val"><span id="val1">90</span>°</div>
+          </div>
+          <input id="s1" type="range" min="0" max="180" value="90" />
+        </div>
+
+        <div class="servo-box">
+          <div class="servo-top">
+            <div>
+              <div class="servo-name">Servo 2 — Punta / Pinza</div>
+              <div class="servo-tag">SG90 (ligero)</div>
+            </div>
+            <div class="angle-val"><span id="val2">90</span>°</div>
+          </div>
+          <input id="s2" type="range" min="0" max="180" value="90" />
+        </div>
+      </div>
+
+      <div class="panel vis-wrap">
+        <svg viewBox="0 0 380 280" aria-label="Referencia visual del bracito">
+          <!-- Mesa / Base fija -->
+          <rect x="40" y="242" width="300" height="14" rx="4" fill="#334155" />
+          <rect x="85" y="214" width="110" height="28" rx="6" fill="#475569" />
+          <text x="140" y="233" fill="#e2e8f0" font-size="11" text-anchor="middle">
+            Base (MG90S)
+          </text>
+
+          <!-- Indicador visual de giro de base (S0) -->
+          <g id="baseSweepGroup" transform="translate(140, 214)">
+            <path d="M -38 0 A 38 14 0 0 1 38 0" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" />
+            <circle id="baseIndicator" cx="0" cy="-7" r="5" fill="#38bdf8" />
+          </g>
+
+          <!-- Articulación del brazo (S1 y S2 en perfil) -->
+          <g id="armProfile" transform="translate(140, 214)">
+            <!-- Segmento 1 (hombro -> codo/punta) -->
+            <line id="seg1" x1="0" y1="0" x2="0" y2="-85" stroke="#38bdf8" stroke-width="10" stroke-linecap="round" />
+            <circle cx="0" cy="0" r="8" fill="#f8fafc" />
+
+            <!-- Segmento 2 / Punta (S2) -->
+            <g id="joint2" transform="translate(0, -85)">
+              <line id="seg2" x1="0" y1="0" x2="55" y2="0" stroke="#22c55e" stroke-width="8" stroke-linecap="round" />
+              <circle cx="0" cy="0" r="6" fill="#f8fafc" />
+            </g>
+          </g>
+
+          <!-- Etiquetas de referencia -->
+          <text x="275" y="42" fill="#94a3b8" font-size="11" text-anchor="middle">Perfil lateral (S1 y S2)</text>
+          <text x="275" y="60" fill="#38bdf8" font-size="12" text-anchor="middle" id="hudS1">S1: 90°</text>
+          <text x="275" y="78" fill="#22c55e" font-size="12" text-anchor="middle" id="hudS2">S2: 90°</text>
+          <text x="275" y="96" fill="#e2e8f0" font-size="12" text-anchor="middle" id="hudS0">S0 (Base): 90°</text>
+        </svg>
+        <div class="readout" id="latencyNote">
+          Envío limitado a cada 40 ms para mantener baja latencia sin saturar el enlace.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      wsUrl: document.getElementById("wsUrl"),
+      room: document.getElementById("roomInput"),
+      key: document.getElementById("keyInput"),
+      connectBtn: document.getElementById("connectBtn"),
+      disconnectBtn: document.getElementById("disconnectBtn"),
+      centerBtn: document.getElementById("centerBtn"),
+      statusDot: document.getElementById("statusDot"),
+      statusText: document.getElementById("statusText"),
+      s0: document.getElementById("s0"),
+      s1: document.getElementById("s1"),
+      s2: document.getElementById("s2"),
+      val0: document.getElementById("val0"),
+      val1: document.getElementById("val1"),
+      val2: document.getElementById("val2"),
+      seg1: document.getElementById("seg1"),
+      joint2: document.getElementById("joint2"),
+      seg2: document.getElementById("seg2"),
+      baseIndicator: document.getElementById("baseIndicator"),
+      hudS0: document.getElementById("hudS0"),
+      hudS1: document.getElementById("hudS1"),
+      hudS2: document.getElementById("hudS2"),
+    };
+
+    // Guarda configuración local en el navegador
+    els.wsUrl.value = localStorage.getItem("servo_ws_url") || "";
+    els.room.value = localStorage.getItem("servo_room") || "brazo1";
+
+    let ws = null;
+    let lastSent = 0;
+    let pendingTimer = null;
+    const SEND_INTERVAL_MS = 40;
+
+    function setStatus(text, color) {
+      els.statusText.textContent = text;
+      els.statusDot.style.background = color;
+    }
+
+    function getAngles() {
+      return [
+        Number(els.s0.value),
+        Number(els.s1.value),
+        Number(els.s2.value),
+      ];
+    }
+
+    function updateVisuals([a0, a1, a2]) {
+      els.val0.textContent = a0;
+      els.val1.textContent = a1;
+      els.val2.textContent = a2;
+
+      els.hudS0.textContent = `S0 (Base): ${a0}°`;
+      els.hudS1.textContent = `S1: ${a1}°`;
+      els.hudS2.textContent = `S2: ${a2}°`;
+
+      // S0: mapea 0..180° a desplazamiento horizontal en el arco de la base
+      const norm0 = (a0 - 90) / 90; // -1 .. +1
+      const bx = norm0 * 36;
+      const by = -Math.sqrt(Math.max(0, 1 - norm0 * norm0)) * 12;
+      els.baseIndicator.setAttribute("cx", bx.toFixed(1));
+      els.baseIndicator.setAttribute("cy", by.toFixed(1));
+
+      // S1: 90° apunta hacia arriba (-90° en coordenadas SVG); 0° inclina a la izquierda, 180° a la derecha
+      const rad1 = ((a1 - 180) * Math.PI) / 180;
+      const len1 = 85;
+      const x1 = Math.cos(rad1) * len1;
+      const y1 = Math.sin(rad1) * len1;
+      els.seg1.setAttribute("x2", x1.toFixed(1));
+      els.seg1.setAttribute("y2", y1.toFixed(1));
+
+      // S2: ángulo relativo a la continuación del segmento 1
+      els.joint2.setAttribute("transform", `translate(${x1.toFixed(1)}, ${y1.toFixed(1)})`);
+      const relDeg2 = a2 - 90; // -90..+90° de flexión
+      const rad2 = rad1 + (relDeg2 * Math.PI) / 180;
+      const len2 = 55;
+      const x2 = Math.cos(rad2) * len2;
+      const y2 = Math.sin(rad2) * len2;
+      els.seg2.setAttribute("x2", x2.toFixed(1));
+      els.seg2.setAttribute("y2", y2.toFixed(1));
+    }
+
+    function sendNow() {
+      lastSent = performance.now();
+      pendingTimer = null;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+      const [a0, a1, a2] = getAngles();
+      ws.send(JSON.stringify({
+        type: "angles",
+        room: els.room.value.trim() || "brazo1",
+        key: els.key.value,
+        angles: [a0, a1, a2]
+      }));
+    }
+
+    function scheduleSend() {
+      const now = performance.now();
+      const elapsed = now - lastSent;
+      if (elapsed >= SEND_INTERVAL_MS) {
+        sendNow();
+      } else if (!pendingTimer) {
+        pendingTimer = setTimeout(sendNow, SEND_INTERVAL_MS - elapsed);
+      }
+    }
+
+    function onSliderInput() {
+      updateVisuals(getAngles());
+      scheduleSend();
+    }
+
+    [els.s0, els.s1, els.s2].forEach((slider) => {
+      slider.addEventListener("input", onSliderInput);
+      slider.addEventListener("change", sendNow);
+    });
+
+    els.centerBtn.addEventListener("click", () => {
+      els.s0.value = 90;
+      els.s1.value = 90;
+      els.s2.value = 90;
+      updateVisuals([90, 90, 90]);
+      sendNow();
+    });
+
+    els.connectBtn.addEventListener("click", () => {
+      const url = els.wsUrl.value.trim();
+      if (!url) {
+        alert("Escribe primero la URL wss:// de tu servidor.");
+        return;
+      }
+      localStorage.setItem("servo_ws_url", url);
+      localStorage.setItem("servo_room", els.room.value.trim() || "brazo1");
+
+      if (ws) ws.close();
+      setStatus("Conectando...", "#f59e0b");
+
+      ws = new WebSocket(url);
+      ws.onopen = () => {
+        setStatus("Conectado", "#22c55e");
+        // Identifica el cliente como controlador en la sala
+        ws.send(JSON.stringify({
+          type: "hello",
+          role: "controller",
+          room: els.room.value.trim() || "brazo1",
+          key: els.key.value
+        }));
+        sendNow();
+      };
+      ws.onclose = () => setStatus("Desconectado", "#ef4444");
+      ws.onerror = () => setStatus("Error de conexión", "#ef4444");
+    });
+
+    els.disconnectBtn.addEventListener("click", () => {
+      if (ws) ws.close();
+      setStatus("Desconectado", "#94a3b8");
+    });
+
+    updateVisuals(getAngles());
+  </script>
+</body>
+</html>
